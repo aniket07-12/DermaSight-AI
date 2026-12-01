@@ -318,8 +318,7 @@ def main():
         from src.inference import engine as engine_mod
         engine = get_engine()
     except FileNotFoundError as e:
-        st.error(f"{e}\n\nTrain the models first (see project README) and make sure "
-                 "`saved_models/` contains all four `.pth` files.")
+        st.error(f"Model loading failed:\n\n{e}") 
         st.stop()
 
     upload, case, run = sidebar_inputs(engine_mod.LOCALIZATION_CATEGORIES,
