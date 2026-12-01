@@ -16,6 +16,9 @@ confidence / referral assessment.
 from __future__ import annotations
 
 import sys
+import os
+import tempfile
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,7 +38,65 @@ from src.evaluation.gradcam import GradCAM, overlay_heatmap_on_image  # noqa: E4
 from src.models.metadata_only_model import MetadataOnlyModel  # noqa: E402
 from src.models.model_factory import build_model  # noqa: E402
 
-SAVED_MODELS_DIR = PROJECT_ROOT / "models"
+SAVED_MODELS_DIR = Path(
+    os.environ.get(
+        "DERMASIGHT_MODEL_DIR",
+        str(Path(tempfile.gettempdir()) / "dermasight_models")
+    )
+)
+
+MODEL_BASE_URL = (
+    "https://github.com/aniket07-12/DermaSight-AI/"
+    "releases/download/v1.0"
+)
+
+MODEL_FILES = [
+    "mobilenet_v2_best.pth",
+    "resnet50_best.pth",
+    "inception_v3_best.pth",
+    "metadata_only_best.pth",
+]
+
+
+def download_models():
+    SAVED_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+
+    for filename in MODEL_FILES:
+        destination = SAVED_MODELS_DIR / filename
+
+        if destination.exists() and destination.stat().st_size > 0:
+            continue
+
+        url = f"{MODEL_BASE_URL}/{filename}"
+        temporary_file = destination.with_suffix(".pth.part")
+
+        try:
+            print(f"Downloading {filename}...")
+
+            request = urllib.request.Request(
+                url,
+                headers={"User-Agent": "DermaSight-AI"}
+            )
+
+            with urllib.request.urlopen(request, timeout=60) as response:
+                with open(temporary_file, "wb") as output:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+
+            if temporary_file.stat().st_size == 0:
+                raise ValueError("Downloaded file is empty")
+
+            temporary_file.replace(destination)
+            print(f"Downloaded: {filename}")
+
+        except Exception as exc:
+            temporary_file.unlink(missing_ok=True)
+            raise FileNotFoundError(
+                f"Could not download {filename} from GitHub Release: {exc}"
+            ) from exc
 CNN_ARCHITECTURES = ["mobilenet_v2", "resnet50", "inception_v3"]
 ARCH_LABELS = {
     "mobilenet_v2": "MobileNetV2",
@@ -84,9 +145,13 @@ class Prediction:
 
 class DermaEngine:
     def __init__(self, device: str | None = None):
+        download_models()
         self.device = torch.device(
-            device or ("cuda" if torch.cuda.is_available() else "cpu"))
-        self.cnns = {a: self._load_cnn(a) for a in CNN_ARCHITECTURES}
+        device or ("cuda" if torch.cuda.is_available() else "cpu")
+    )
+        self.cnns = {
+        a: self._load_cnn(a) for a in CNN_ARCHITECTURES
+    }
         self.meta = self._load_meta()
         self.transforms = {a: get_transforms("test", a) for a in CNN_ARCHITECTURES}
 
