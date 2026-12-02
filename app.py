@@ -90,6 +90,41 @@ section[data-testid="stSidebar"]{background:#F4F8FB;border-right:1px solid var(-
 .stButton>button[kind="primary"]{background:var(--navy);border:0;border-radius:10px;
   font-weight:600;padding:.6rem 1rem}
 .stButton>button[kind="primary"]:hover{background:var(--teal)}
+
+/* Mobile-friendly layout */
+@media (max-width: 640px) {
+    .block-container {
+        padding-left: 0.8rem;
+        padding-right: 0.8rem;
+        padding-top: 0.7rem;
+    }
+
+    .brand {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 16px;
+    }
+
+    .brand h1 {
+        font-size: 1.35rem;
+    }
+
+    .pill {
+        white-space: normal;
+        font-size: 0.7rem;
+    }
+
+    .disclaimer {
+        font-size: 0.65rem;
+        padding: 7px 8px;
+    }
+
+    .section {
+        font-size: 0.95rem;
+    }
+}
+
 </style>
 """
 
@@ -153,26 +188,78 @@ figure{{display:inline-block;margin:6px;text-align:center}}img{{border-radius:8p
 
 
 # --------------------------------------------------------------- UI pieces
+
 def sidebar_inputs(loc_options, sex_options):
-    st.sidebar.markdown(f"### 🔬 {APP_NAME}")
-    st.sidebar.caption(f"v{APP_VERSION} - case input")
-    case_id = st.sidebar.text_input("Case ID (optional)", placeholder="e.g. CASE-0042",
-                                    help="Do not enter the patient's name.")
-    upload = st.sidebar.file_uploader("Lesion image", type=["jpg", "jpeg", "png"],
-                                      help="Close-up, in-focus, ideally dermoscopic.")
-    st.sidebar.markdown("**Patient details**")
-    c1, c2 = st.sidebar.columns([3, 2])
-    age_val = c1.number_input("Age", 0, 110, 50, disabled=False)
-    age_unknown = c2.checkbox("Unknown", value=False)
-    sex = st.sidebar.selectbox("Sex", sex_options, format_func=str.capitalize)
-    loc = st.sidebar.selectbox("Lesion location", sorted(loc_options),
-                               format_func=str.title)
-    run = st.sidebar.button("Analyze lesion", type="primary", width="stretch",
-                            disabled=upload is None)
-    st.sidebar.info("Model trained on HAM10000 (dermoscopic images). Smartphone or "
-                    "non-dermoscopic photos are outside its training distribution.")
-    case = {"case_id": case_id.strip(), "age": None if age_unknown else int(age_val),
-            "sex": sex, "location": loc}
+    st.markdown('<div class="section">📤 Upload & Patient Details</div>',
+                unsafe_allow_html=True)
+
+    with st.container(border=True):
+        st.markdown("**1. Upload skin-lesion image**")
+        upload = st.file_uploader(
+            "Choose an image from your phone or computer",
+            type=["jpg", "jpeg", "png"],
+            help="Upload a clear, in-focus image. Dermoscopic images are preferred.",
+            key="lesion_upload"
+        )
+
+        st.markdown("**2. Patient details**")
+
+        case_id = st.text_input(
+            "Case ID (optional)",
+            placeholder="e.g. CASE-0042",
+            help="Do not enter the patient's name.",
+            key="case_id"
+        )
+
+        c1, c2 = st.columns([3, 2])
+        age_val = c1.number_input(
+            "Age",
+            min_value=0,
+            max_value=110,
+            value=50,
+            key="patient_age"
+        )
+        age_unknown = c2.checkbox(
+            "Age unknown",
+            value=False,
+            key="age_unknown"
+        )
+
+        sex = st.selectbox(
+            "Sex",
+            sex_options,
+            format_func=str.capitalize,
+            key="patient_sex"
+        )
+
+        loc = st.selectbox(
+            "Lesion location",
+            sorted(loc_options),
+            format_func=str.title,
+            key="lesion_location"
+        )
+
+        st.caption(
+            "Model trained on HAM10000 (dermoscopic images). "
+            "Smartphone or non-dermoscopic photos are outside "
+            "its training distribution."
+        )
+
+        run = st.button(
+            "🔬 Analyze Lesion",
+            type="primary",
+            width="stretch",
+            disabled=upload is None,
+            key="analyze_lesion"
+        )
+
+    case = {
+        "case_id": case_id.strip(),
+        "age": None if age_unknown else int(age_val),
+        "sex": sex,
+        "location": loc
+    }
+
     return upload, case, run
 
 
@@ -305,31 +392,50 @@ def tab_about():
 
 
 # --------------------------------------------------------------------- main
+
 def main():
     st.markdown(CSS, unsafe_allow_html=True)
-    st.markdown(f'<div class="brand"><div><h1>🔬 {APP_NAME}</h1><p>{APP_TAGLINE}</p></div>'
-                f'<span class="pill">Decision-support only | v{APP_VERSION}</span></div>',
-                unsafe_allow_html=True)
-    st.markdown(f'<div class="disclaimer"><b>⚠ Decision-support tool - not a diagnosis.</b> '
-                f'Always confirm with clinical examination / dermoscopy / histopathology.</div>',
-                unsafe_allow_html=True)
+
+    st.markdown(
+        f'<div class="brand"><div><h1>🔬 {APP_NAME}</h1>'
+        f'<p>{APP_TAGLINE}</p></div>'
+        f'<span class="pill">Decision-support only | v{APP_VERSION}</span></div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        f'<div class="disclaimer"><b>⚠ Decision-support tool - not a diagnosis.</b> '
+        f'Always confirm with clinical examination / dermoscopy / histopathology.</div>',
+        unsafe_allow_html=True
+    )
 
     try:
         from src.inference import engine as engine_mod
         engine = get_engine()
     except FileNotFoundError as e:
-        st.error(f"Model loading failed:\n\n{e}") 
+        st.error(f"Model loading failed:\n\n{e}")
         st.stop()
 
-    upload, case, run = sidebar_inputs(engine_mod.LOCALIZATION_CATEGORIES,
-                                       engine_mod.SEX_CATEGORIES)
-    st.sidebar.caption(f"Compute device: {engine.device}")
+    # Inputs are now on the main page instead of the sidebar.
+    upload, case, run = sidebar_inputs(
+        engine_mod.LOCALIZATION_CATEGORIES,
+        engine_mod.SEX_CATEGORIES
+    )
 
-    t1, t2, t3 = st.tabs(["🩺 Analysis", "📊 Model performance", "ℹ️ About & limitations"])
+    st.caption(f"Compute device: {engine.device}")
+
+    t1, t2, t3 = st.tabs([
+        "🩺 Analysis",
+        "📊 Model performance",
+        "ℹ️ About & limitations"
+    ])
+
     with t1:
         tab_analysis(engine_mod, engine, upload, case, run)
+
     with t2:
         tab_performance()
+
     with t3:
         tab_about()
 
